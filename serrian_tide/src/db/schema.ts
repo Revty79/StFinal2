@@ -723,10 +723,14 @@ export const campaigns = pgTable('campaigns', {
   // Starting Resources
   startingCredits: integer('starting_credits').notNull().default(0),
   
+  // World Link (for playground integration)
+  worldId: varchar('world_id', { length: 36 }).references((): any => worlds.id, { onDelete: 'set null' }),
+  
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 }, (t) => ({
   byCreator: index('idx_campaigns_created_by').on(t.createdBy),
+  byWorld: index('idx_campaigns_world_id').on(t.worldId),
 }));
 
 export const campaignCurrencies = pgTable('campaign_currencies', {
@@ -901,4 +905,227 @@ export const campaignArchetypes = pgTable('campaign_archetypes', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 }, (t) => ({
   byCampaign: index('idx_campaign_archetypes_campaign_id').on(t.campaignId),
+}));
+
+/** ===== G.O.D'S PLAYGROUND ===== **/
+
+// Worlds table
+export const worlds = pgTable('worlds', {
+  id: varchar('id', { length: 36 }).primaryKey(),
+  createdBy: varchar('created_by', { length: 36 })
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  name: varchar('name', { length: 255 }).notNull(),
+  tagline: text('tagline'),
+  description: text('description'),
+  
+  // World Characteristics
+  cosmology: jsonb('cosmology').$type<any>(),
+  physicsRules: text('physics_rules'),
+  technologyLevel: varchar('technology_level', { length: 100 }),
+  
+  // Metadata
+  isFree: boolean('is_free').notNull().default(false),
+  isPublished: boolean('is_published').notNull().default(false),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  byCreator: index('idx_worlds_created_by').on(t.createdBy),
+}));
+
+// World Magic Systems
+export const worldMagicSystems = pgTable('world_magic_systems', {
+  id: varchar('id', { length: 36 }).primaryKey(),
+  worldId: varchar('world_id', { length: 36 })
+    .notNull()
+    .references(() => worlds.id, { onDelete: 'cascade' }),
+  systemType: varchar('system_type', { length: 50 }).notNull(),
+  isActive: boolean('is_active').notNull().default(true),
+  notes: text('notes'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  byWorld: index('idx_world_magic_systems_world_id').on(t.worldId),
+}));
+
+// World Calendars
+export const worldCalendars = pgTable('world_calendars', {
+  id: varchar('id', { length: 36 }).primaryKey(),
+  worldId: varchar('world_id', { length: 36 })
+    .notNull()
+    .references(() => worlds.id, { onDelete: 'cascade' }),
+  calendarId: varchar('calendar_id', { length: 36 })
+    .notNull()
+    .references(() => calendars.id, { onDelete: 'cascade' }),
+  isPrimary: boolean('is_primary').notNull().default(false),
+  notes: text('notes'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  byWorld: index('idx_world_calendars_world_id').on(t.worldId),
+  byCalendar: index('idx_world_calendars_calendar_id').on(t.calendarId),
+}));
+
+// Locations (Hierarchical)
+export const locations = pgTable('locations', {
+  id: varchar('id', { length: 36 }).primaryKey(),
+  worldId: varchar('world_id', { length: 36 })
+    .notNull()
+    .references(() => worlds.id, { onDelete: 'cascade' }),
+  parentLocationId: varchar('parent_location_id', { length: 36 })
+    .references((): any => locations.id, { onDelete: 'cascade' }),
+  name: varchar('name', { length: 255 }).notNull(),
+  locationType: varchar('location_type', { length: 50 }).notNull(),
+  description: text('description'),
+  
+  // Demographics & Geography
+  population: integer('population'),
+  climate: varchar('climate', { length: 100 }),
+  resources: text('resources'),
+  coordinates: text('coordinates'),
+  
+  // Metadata
+  isPublished: boolean('is_published').notNull().default(false),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  byWorld: index('idx_locations_world_id').on(t.worldId),
+  byParent: index('idx_locations_parent_id').on(t.parentLocationId),
+  byType: index('idx_locations_type').on(t.locationType),
+}));
+
+// Factions
+export const factions = pgTable('factions', {
+  id: varchar('id', { length: 36 }).primaryKey(),
+  worldId: varchar('world_id', { length: 36 })
+    .notNull()
+    .references(() => worlds.id, { onDelete: 'cascade' }),
+  createdBy: varchar('created_by', { length: 36 })
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  name: varchar('name', { length: 255 }).notNull(),
+  factionType: varchar('faction_type', { length: 100 }),
+  description: text('description'),
+  goals: text('goals'),
+  resources: text('resources'),
+  size: varchar('size', { length: 50 }),
+  powerLevel: integer('power_level'),
+  
+  // Metadata
+  isFree: boolean('is_free').notNull().default(false),
+  isPublished: boolean('is_published').notNull().default(false),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  byWorld: index('idx_factions_world_id').on(t.worldId),
+  byCreator: index('idx_factions_created_by').on(t.createdBy),
+}));
+
+// Faction Relationships
+export const factionRelationships = pgTable('faction_relationships', {
+  id: varchar('id', { length: 36 }).primaryKey(),
+  factionId: varchar('faction_id', { length: 36 })
+    .notNull()
+    .references(() => factions.id, { onDelete: 'cascade' }),
+  relatedFactionId: varchar('related_faction_id', { length: 36 })
+    .notNull()
+    .references(() => factions.id, { onDelete: 'cascade' }),
+  relationshipType: varchar('relationship_type', { length: 50 }),
+  strength: integer('strength'),
+  notes: text('notes'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  byFaction: index('idx_faction_relationships_faction_id').on(t.factionId),
+  byRelated: index('idx_faction_relationships_related_id').on(t.relatedFactionId),
+}));
+
+// Location Races
+export const locationRaces = pgTable('location_races', {
+  id: varchar('id', { length: 36 }).primaryKey(),
+  locationId: varchar('location_id', { length: 36 })
+    .notNull()
+    .references(() => locations.id, { onDelete: 'cascade' }),
+  raceId: varchar('race_id', { length: 36 })
+    .notNull()
+    .references(() => races.id, { onDelete: 'cascade' }),
+  populationPercentage: integer('population_percentage'),
+  notes: text('notes'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  byLocation: index('idx_location_races_location_id').on(t.locationId),
+  byRace: index('idx_location_races_race_id').on(t.raceId),
+}));
+
+// Location Creatures
+export const locationCreatures = pgTable('location_creatures', {
+  id: varchar('id', { length: 36 }).primaryKey(),
+  locationId: varchar('location_id', { length: 36 })
+    .notNull()
+    .references(() => locations.id, { onDelete: 'cascade' }),
+  creatureId: varchar('creature_id', { length: 36 })
+    .notNull()
+    .references(() => creatures.id, { onDelete: 'cascade' }),
+  rarity: varchar('rarity', { length: 50 }),
+  notes: text('notes'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  byLocation: index('idx_location_creatures_location_id').on(t.locationId),
+  byCreature: index('idx_location_creatures_creature_id').on(t.creatureId),
+}));
+
+// Location Factions
+export const locationFactions = pgTable('location_factions', {
+  id: varchar('id', { length: 36 }).primaryKey(),
+  locationId: varchar('location_id', { length: 36 })
+    .notNull()
+    .references(() => locations.id, { onDelete: 'cascade' }),
+  factionId: varchar('faction_id', { length: 36 })
+    .notNull()
+    .references(() => factions.id, { onDelete: 'cascade' }),
+  influenceLevel: integer('influence_level'),
+  notes: text('notes'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  byLocation: index('idx_location_factions_location_id').on(t.locationId),
+  byFaction: index('idx_location_factions_faction_id').on(t.factionId),
+}));
+
+// World Eras
+export const worldEras = pgTable('world_eras', {
+  id: varchar('id', { length: 36 }).primaryKey(),
+  worldId: varchar('world_id', { length: 36 })
+    .notNull()
+    .references(() => worlds.id, { onDelete: 'cascade' }),
+  name: varchar('name', { length: 255 }).notNull(),
+  startYear: integer('start_year').notNull(),
+  endYear: integer('end_year'),
+  description: text('description'),
+  majorEvents: jsonb('major_events').$type<Array<{ year: number; name: string; description: string }>>(),
+  order: integer('order').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  byWorld: index('idx_world_eras_world_id').on(t.worldId),
+  byOrder: index('idx_world_eras_order').on(t.order),
+}));
+
+// World Figures
+export const worldFigures = pgTable('world_figures', {
+  id: varchar('id', { length: 36 }).primaryKey(),
+  worldId: varchar('world_id', { length: 36 })
+    .notNull()
+    .references(() => worlds.id, { onDelete: 'cascade' }),
+  npcId: varchar('npc_id', { length: 36 }).references(() => npcs.id, { onDelete: 'set null' }),
+  name: varchar('name', { length: 255 }).notNull(),
+  title: varchar('title', { length: 255 }),
+  importance: varchar('importance', { length: 50 }),
+  eraId: varchar('era_id', { length: 36 }).references(() => worldEras.id, { onDelete: 'set null' }),
+  description: text('description'),
+  status: varchar('status', { length: 50 }),
+  legacy: text('legacy'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  byWorld: index('idx_world_figures_world_id').on(t.worldId),
+  byNpc: index('idx_world_figures_npc_id').on(t.npcId),
+  byEra: index('idx_world_figures_era_id').on(t.eraId),
 }));
